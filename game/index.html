@@ -81,7 +81,9 @@ function clack(v){ if(G.muted||!audio())return;
   g.gain.setValueAtTime(Math.min(0.3,0.05+v*0.25),t);
   g.gain.exponentialRampToValueAtTime(0.0001,t+0.11);
   o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+0.12);}
-function chime(win){ [523,659,784,win?1046:659].forEach((f,i)=>tone(f,0.5,'sine',0.10,i*0.13)); }
+function chime(win){ [523,659,784,win?1046:659].forEach((f,i)=>tone(f,0.9,'sine',0.10,i*0.13));
+  if(!G.muted&&audio()){ // reverb tail: decaying echoes, no abrupt cut
+    [0.18,0.36,0.58].forEach((d,i)=>tone(win?1046:659,1.1,'sine',0.045/(i+1),0.39+d));} }
 function toggleMusic(){ if(!audio())return; musicOn=!musicOn;
   if(musicOn){ const scale=[261.6,293.7,329.6,392,440,523.3,587.3]; let i=0;
     const step=()=>{ if(!musicOn)return;
@@ -397,6 +399,15 @@ function drawSheet(){
     ctx.arc(HOUSE_X,CY,r,0,7);ctx.fill();}
   ctx.strokeStyle='rgba(40,70,100,0.35)';ctx.lineWidth=1.5;
   ctx.beginPath();ctx.arc(HOUSE_X,CY,HOUSE_R,0,7);ctx.stroke();
+  // warm dusk reflection sheen sweeping the ice (cold ice / warm light)
+  const sheen=ctx.createLinearGradient(SHEET.x,0,SHEET.x+SHEET.w,SHEET.h);
+  sheen.addColorStop(0,'rgba(120,180,255,0.10)');
+  sheen.addColorStop(0.55,'rgba(255,255,255,0)');
+  sheen.addColorStop(1,'rgba(255,150,80,0.13)');
+  ctx.fillStyle=sheen;ctx.fillRect(SHEET.x,SHEET.y,SHEET.w,SHEET.h);
+  const glow=ctx.createRadialGradient(HOUSE_X,CY,10,HOUSE_X,CY,HOUSE_R*1.7);
+  glow.addColorStop(0,'rgba(255,190,110,0.20)');glow.addColorStop(1,'rgba(255,190,110,0)');
+  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(HOUSE_X,CY,HOUSE_R*1.7,0,7);ctx.fill();
   // brush trail
   for(const t of G.sweepTrail){ctx.fillStyle='rgba(120,190,230,'+(t.a*0.55)+')';
     ctx.beginPath();ctx.ellipse(t.x,t.y,16,7,0,0,7);ctx.fill();}
@@ -419,9 +430,37 @@ function drawStone(s){
   ctx.fillStyle=TEAMS[s.team].dark;rr(-11,-4.5,22,9,4.5);ctx.fill();
   ctx.fillStyle=TEAMS[s.team].light;rr(-11,-4.5,22,3.5,2);ctx.fill();
   ctx.restore();
+  if(s.moving){const sp=Math.hypot(s.vx,s.vy);
+    if(sp>180){ctx.strokeStyle='rgba(160,220,255,'+clamp(sp/1400,0,0.5)+')';
+      ctx.lineWidth=3;ctx.beginPath();
+      ctx.moveTo(s.x-s.vx*0.09,s.y-s.vy*0.09);ctx.lineTo(s.x,s.y);ctx.stroke();}}
+  if(s===G.active&&G.sweep>0.08){ // broom head scrubbing ahead of stone
+    const bx=s.x+26,by=s.y+Math.sin(G.time*26)*13;
+    ctx.strokeStyle='#8a5a2b';ctx.lineWidth=5;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(bx+34,by-30);ctx.lineTo(bx,by);ctx.stroke();
+    ctx.fillStyle='#e8b64c';rr(bx-15,by-6,30,12,5);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.75)';
+    for(let i=0;i<4;i++)ctx.fillRect(bx-13+i*7,by+6,3,7);}
   if(s===G.active){ctx.strokeStyle='rgba(255,255,255,0.85)';ctx.lineWidth=2;
     ctx.setLineDash([5,5]);ctx.beginPath();
     ctx.arc(s.x,s.y,STONE_R+7,G.time*2,G.time*2+7);ctx.stroke();ctx.setLineDash([]);}
+}
+function drawForeground(){
+  ctx.fillStyle='rgba(8,8,26,0.88)';
+  // left dock post + reeds (foreground occlusion, depth)
+  ctx.fillRect(6,H-150,16,150);ctx.fillRect(38,H-104,11,104);
+  ctx.strokeStyle='rgba(8,8,26,0.9)';ctx.lineWidth=4;ctx.lineCap='round';
+  for(let i=0;i<9;i++){const x=58+i*13,h=70+((i*37)%56);
+    ctx.beginPath();ctx.moveTo(x,H);
+    ctx.quadraticCurveTo(x+8*Math.sin(G.time*0.8+i),H-h*0.6,x+14*Math.sin(G.time*0.6+i*1.3),H-h);ctx.stroke();}
+  for(let i=0;i<7;i++){const x=W-52-i*13,h=58+((i*41)%48);
+    ctx.beginPath();ctx.moveTo(x,H);
+    ctx.quadraticCurveTo(x-7*Math.sin(G.time*0.7+i),H-h*0.6,x-12*Math.sin(G.time*0.5+i),H-h);ctx.stroke();}
+  ctx.fillRect(W-24,H-118,15,118);
+  // vignette
+  const v=ctx.createRadialGradient(W/2,H/2,H*0.42,W/2,H/2,H*0.95);
+  v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(4,4,18,0.42)');
+  ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
 }
 function drawAim(){
   if(!((G.mode==='aim'||G.mode==='charge')&&G.turn===0))return;
@@ -530,7 +569,7 @@ function drawCards(){
     text(r.scorer<0?'Blank end — hammer stays.':
       TEAMS[r.scorer].name+' scores '+r.pts[r.scorer]+' point'+(r.pts[r.scorer]>1?'s':''),
       W/2,322,24,r.scorer===0?'#7fe8db':'#ffd08a','center','bold');
-    text('YOU  '+G.score[0]+'  —  '+G.score[1]+'  AI',W/2,378,40,'#ffe9bd','center','bold');
+    text('YOU  '+G.score[0]+'  —  '+G.score[1]+'  AI',W/2,378,56,'#ffe9bd','center','bold');
     text(G.end>=G.maxEnds&&G.score[0]===G.score[1]?'Tied! One extra end decides it.':
       'Hammer next end: '+(G.hammer===0?'YOU':'AI'),W/2,428,18,'#dfe9ff');
     text('Click / Space for next end',W/2,472,17,'rgba(235,240,255,0.8)','center','','italic');}
@@ -538,7 +577,7 @@ function drawCards(){
     panel(640,380);
     text(G.winner===0?'🏆 YOU WIN!':'AI WINS',W/2,262,48,
          G.winner===0?'#7fe8db':'#ffd08a','center','bold');
-    text('YOU  '+G.score[0]+'  —  '+G.score[1]+'  AI',W/2,330,42,'#ffe9bd','center','bold');
+    text('YOU  '+G.score[0]+'  —  '+G.score[1]+'  AI',W/2,330,58,'#ffe9bd','center','bold');
     G.endScores.forEach((e,i)=>
       text('End '+(i+1)+'    '+e[0]+' – '+e[1],W/2,382+i*28,18,'#dfe9ff'));
     text('The twin stars shine on. Click for title · R for rematch',
@@ -559,15 +598,24 @@ function drawCards(){
     text('P / Esc to resume',W/2,392,18,'#dfe9ff');}
 }
 function draw(){
-  drawBackdrop(); drawSheet(); drawAim();
+  drawBackdrop();
+  let zoom=1,cx=W/2;
+  if(G.mode==='slide'&&G.active){
+    const prog=clamp((G.active.x-HACK_X)/(HOUSE_X-HACK_X),0,1);
+    zoom=1+0.10*Math.sin(prog*Math.PI*0.85); cx=W/2+(G.active.x-W/2)*0.16*prog;}
+  ctx.save();ctx.translate(cx,H/2);ctx.scale(zoom,zoom);ctx.translate(-cx,-H/2);
+  drawSheet(); drawAim();
   // stones sorted so moving/active on top
   [...G.stones].sort((a,b)=>(a===G.active)-(b===G.active)).forEach(drawStone);
   for(const p of G.particles){ctx.globalAlpha=p.a;ctx.fillStyle=p.col;
     ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();}
   ctx.globalAlpha=1;
+  ctx.restore();
+  drawForeground();
   if(G.mode!=='title')drawHUD();
   if(G.mode==='title')drawTitle();
   drawCards();
+  if(innerHeight>innerWidth)text('↻ Rotate for a bigger sheet · 横屏更佳',W/2,34,20,'rgba(255,233,189,0.95)','center','bold');
 }
 
 /* ---------- staged scenes for screenshots (?shot=1|2|3) ---------- */
