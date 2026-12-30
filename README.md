@@ -29,7 +29,10 @@ are removed. Tied after four ends? An extra end decides it.
   table, live commentary, power/spin/sweep meters
 - **Sound** — all synthesised: sliding granite, collision clacks, sweep
   noise, score chimes, optional generative music (N). M mutes.
-- **Keys** — H help · P pause · R restart · touch works too
+- **Keys** — H help · P pause · R restart · touch works too, with on-screen
+  SPIN buttons and a first-stone coach so the first throw teaches itself
+- **Feel** — impact shake and flash on big takeouts, a shot-stone readout
+  after every stone ("0.76 m from the button"), confetti on a match win
 
 ## Play
 
